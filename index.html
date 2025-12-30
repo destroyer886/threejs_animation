@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Particle Morphing Effect</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: linear-gradient(135deg, #0a0e27 0%, #1a2847 100%);
+            font-family: 'Arial', sans-serif;
+        }
+        canvas {
+            display: block;
+        }
+        #info {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: #00d4ff;
+            font-size: 18px;
+            z-index: 10;
+            font-weight: bold;
+            text-shadow: 0 0 10px rgba(0, 212, 255, 0.5);
+        }
+        #controls {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 10px;
+            z-index: 10;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        button {
+            padding: 12px 24px;
+            background: linear-gradient(135deg, #00d4ff, #0099ff);
+            border: 2px solid #00d4ff;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: bold;
+            color: #0a0e27;
+            transition: all 0.3s;
+            box-shadow: 0 0 10px rgba(0, 212, 255, 0.3);
+        }
+        button:hover {
+            background: linear-gradient(135deg, #0099ff, #0077ff);
+            transform: scale(1.08);
+            box-shadow: 0 0 20px rgba(0, 212, 255, 0.6);
+        }
+        button.active {
+            background: linear-gradient(135deg, #ff00ff, #ff0099);
+            border-color: #ff0099;
+            box-shadow: 0 0 20px rgba(255, 0, 255, 0.6);
+        }
+    </style>
+</head>
+<body>
+    <div id="info">
+        <div id="shape-name">✨ RANDOM PARTICLES ✨</div>
+    </div>
+    <div id="controls">
+        <button onclick="morphTo('cube')">🎲 Cube</button>
+        <button onclick="morphTo('sphere')">🔮 Sphere</button>
+        <button onclick="morphTo('torus')">🌀 Torus</button>
+        <button onclick="morphTo('wave')">〰️ Wave</button>
+        <button onclick="morphTo('galaxy')">🌌 Galaxy</button>
+        <button onclick="morphTo('text')">📝 Text</button>
+        <button onclick="morphTo('random')">✨ Random</button>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        let scene, camera, renderer, pointsObject;
+        let targetPositions = [];
+        const particleCount = 2500;
+        let colors = [];
+        let targetColors = [];
+        let mousePos = { x: 0, y: 0 };
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0a0e27);
+            scene.fog = new THREE.Fog(0x0a0e27, 200, 500);
+
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.z = 70;
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            document.body.appendChild(renderer.domElement);
+
+            const geometry = new THREE.BufferGeometry();
+            const positions = [];
+            colors = [];
+
+            for (let i = 0; i < particleCount; i++) {
+                positions.push(
+                    (Math.random() - 0.5) * 80,
+                    (Math.random() - 0.5) * 80,
+                    (Math.random() - 0.5) * 80
+                );
+                colors.push(0.0, 0.8 + Math.random() * 0.2, 1.0);
+            }
+
+            geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(positions), 3));
+            geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(colors), 3));
+
+            const material = new THREE.PointsMaterial({
+                size: 0.7,
+                sizeAttenuation: true,
+                transparent: true,
+                opacity: 0.95,
+                vertexColors: true,
+                emissive: 0x00d4ff,
+                emissiveIntensity: 0.7
+            });
+
+            pointsObject = new THREE.Points(geometry, material);
+            scene.add(pointsObject);
+
+            targetPositions = new Array(particleCount).fill(null).map(() => new THREE.Vector3());
+            targetColors = new Array(particleCount * 3).fill(0);
+
+            generateRandomShape();
+            addLighting();
+
+            window.addEventListener('resize', onWindowResize);
+            window.addEventListener('mousemove', onMouseMove);
+            animate();
+        }
+
+        function addLighting() {
+            const light1 = new THREE.PointLight(0x00d4ff, 1.5, 200);
+            light1.position.set(50, 50, 50);
+            scene.add(light1);
+
+            const light2 = new THREE.PointLight(0x0099ff, 1, 200);
+            light2.position.set(-50, -50, 50);
+            scene.add(light2);
+
+            const ambientLight = new THREE.AmbientLight(0x004080, 0.4);
+            scene.add(ambientLight);
+        }
+
+        function generateRandomShape() {
+            for (let i = 0; i < particleCount; i++) {
+                targetPositions[i].set(
+                    (Math.random() - 0.5) * 80,
+                    (Math.random() - 0.5) * 80,
+                    (Math.random() - 0.5) * 80
+                );
+                const colorIdx = i * 3;
+                targetColors[colorIdx] = Math.random() * 0.3;
+                targetColors[colorIdx + 1] = 0.6 + Math.random() * 0.4;
+                targetColors[colorIdx + 2] = 1.0;
+            }
+        }
+
+        function generateCubeShape() {
+            const size = 30;
+            let idx = 0;
+            for (let x = -size; x <= size; x += 3) {
+                for (let y = -size; y <= size; y += 3) {
+                    for (let z = -size; z <= size; z += 3) {
+                        if (idx < particleCount) {
+                            targetPositions[idx].set(x, y, z);
+                            const colorIdx = idx * 3;
+                            targetColors[colorIdx] = Math.abs(x) / size * 0.3;
+                            targetColors[colorIdx + 1] = 0.7 + Math.abs(y) / size * 0.3;
+                            targetColors[colorIdx + 2] = 1.0;
+                            idx++;
+                        }
+                    }
+                }
+            }
+            while (idx < particleCount) {
+                targetPositions[idx].copy(targetPositions[idx - 1]);
+                idx++;
+            }
+        }
+
+        function generateSphereShape() {
+            for (let i = 0; i < particleCount; i++) {
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos(Math.random() * 2 - 1);
+                const r = 28;
+                
+                targetPositions[i].set(
+                    r * Math.sin(phi) * Math.cos(theta),
+                    r * Math.sin(phi) * Math.sin(theta),
+                    r * Math.cos(phi)
+                );
+
+                const colorIdx = i * 3;
+                const hue = (theta / (Math.PI * 2));
+                targetColors[colorIdx] = Math.sin(hue * Math.PI) * 0.3;
+                targetColors[colorIdx + 1] = 0.7 + Math.cos(phi) * 0.3;
+                targetColors[colorIdx + 2] = 1.0;
+            }
+        }
+
+        function generateTorusShape() {
+            const majorRadius = 25;
+            const minorRadius = 12;
+            
+            for (let i = 0; i < particleCount; i++) {
+                const u = (i / particleCount) * Math.PI * 2;
+                const v = (i % 50) / 50 * Math.PI * 2;
+                
+                targetPositions[i].set(
+                    (majorRadius + minorRadius * Math.cos(v)) * Math.cos(u),
+                    (majorRadius + minorRadius * Math.cos(v)) * Math.sin(u),
+                    minorRadius * Math.sin(v)
+                );
+
+                const colorIdx = i * 3;
+                targetColors[colorIdx] = Math.sin(u) * 0.3;
+                targetColors[colorIdx + 1] = 0.6 + Math.cos(v) * 0.4;
+                targetColors[colorIdx + 2] = 1.0;
+            }
+        }
+
+        function generateWaveShape() {
+            let idx = 0;
+            for (let x = -30; x <= 30; x += 2) {
+                for (let z = -30; z <= 30; z += 2) {
+                    if (idx < particleCount) {
+                        const y = Math.sin(x * 0.08) * Math.cos(z * 0.08) * 15;
+                        targetPositions[idx].set(x, y, z);
+                        
+                        const colorIdx = idx * 3;
+                        targetColors[colorIdx] = (Math.sin(x * 0.05) + 1) * 0.15;
+                        targetColors[colorIdx + 1] = 0.7 + (Math.cos(z * 0.05) + 1) * 0.15;
+                        targetColors[colorIdx + 2] = 1.0;
+                        idx++;
+                    }
+                }
+            }
+            while (idx < particleCount) {
+                targetPositions[idx].copy(targetPositions[idx - 1]);
+                idx++;
+            }
+        }
+
+        function generateGalaxyShape() {
+            for (let i = 0; i < particleCount; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const radius = Math.random() * 32;
+                const height = (Math.random() - 0.5) * 16;
+                
+                targetPositions[i].set(
+                    Math.cos(angle) * radius,
+                    height,
+                    Math.sin(angle) * radius
+                );
+
+                const colorIdx = i * 3;
+                const intensity = 1 - (radius / 32);
+                targetColors[colorIdx] = intensity * 0.3;
+                targetColors[colorIdx + 1] = 0.5 + intensity * 0.5;
+                targetColors[colorIdx + 2] = 1.0;
+            }
+        }
+
+        function generateTextShape() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 600;
+            canvas.height = 200;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = 'rgba(255, 255, 255, 1)';
+            ctx.font = 'bold 120px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('3D', 300, 100);
+            
+            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const data = imageData.data;
+            const positions = [];
+            const scale = 80 / canvas.width;
+            
+            for (let i = 0; i < data.length; i += 4) {
+                if (data[i + 3] > 128) {
+                    const pixelIndex = i / 4;
+                    const x = (pixelIndex % canvas.width - canvas.width / 2) * scale;
+                    const y = (Math.floor(pixelIndex / canvas.width) - canvas.height / 2) * scale;
+                    const z = (Math.random() - 0.5) * 20;
+                    positions.push({ pos: new THREE.Vector3(x, y, z) });
+                }
+            }
+
+            while (positions.length < particleCount) {
+                const idx = Math.floor(Math.random() * positions.length);
+                positions.push({ pos: positions[idx].pos.clone() });
+            }
+
+            for (let i = 0; i < particleCount; i++) {
+                targetPositions[i].copy(positions[i].pos);
+                const colorIdx = i * 3;
+                targetColors[colorIdx] = Math.random() * 0.3;
+                targetColors[colorIdx + 1] = 0.7 + Math.random() * 0.3;
+                targetColors[colorIdx + 2] = 1.0;
+            }
+        }
+
+        function morphTo(shape) {
+            document.getElementById('shape-name').textContent = '✨ ' + shape.toUpperCase() + ' ✨';
+            
+            document.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+            event?.target?.classList.add('active');
+
+            switch (shape) {
+                case 'cube':
+                    generateCubeShape();
+                    break;
+                case 'sphere':
+                    generateSphereShape();
+                    break;
+                case 'torus':
+                    generateTorusShape();
+                    break;
+                case 'wave':
+                    generateWaveShape();
+                    break;
+                case 'galaxy':
+                    generateGalaxyShape();
+                    break;
+                case 'text':
+                    generateTextShape();
+                    break;
+                case 'random':
+                    generateRandomShape();
+                    break;
+            }
+        }
+
+        function onMouseMove(e) {
+            mousePos.x = (e.clientX / window.innerWidth) * 2 - 1;
+            mousePos.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const posAttr = pointsObject.geometry.attributes.position;
+            const colorAttr = pointsObject.geometry.attributes.color;
+            const posArray = posAttr.array;
+            const colorArray = colorAttr.array;
+
+            for (let i = 0; i < particleCount; i++) {
+                const idx = i * 3;
+                
+                // Smooth lerp to target position
+                posArray[idx] += (targetPositions[i].x - posArray[idx]) * 0.08;
+                posArray[idx + 1] += (targetPositions[i].y - posArray[idx + 1]) * 0.08;
+                posArray[idx + 2] += (targetPositions[i].z - posArray[idx + 2]) * 0.08;
+
+                // Smooth color transition
+                colorArray[idx] += (targetColors[idx] - colorArray[idx]) * 0.05;
+                colorArray[idx + 1] += (targetColors[idx + 1] - colorArray[idx + 1]) * 0.05;
+                colorArray[idx + 2] += (targetColors[idx + 2] - colorArray[idx + 2]) * 0.05;
+            }
+
+            posAttr.needsUpdate = true;
+            colorAttr.needsUpdate = true;
+
+            // Rotate scene
+            scene.rotation.x += 0.0005;
+            scene.rotation.y += 0.001;
+
+            renderer.render(scene, camera);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        init();
+    </script>
+</body>
+</html>
